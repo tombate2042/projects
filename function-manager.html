@@ -3115,7 +3115,15 @@ function rsPrint() {
 function rsRenderSavedList() {
   const list = document.getElementById('rs-saved-list');
   if (!list) return;
-  const saved = rsGetSaved().sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '') || b.savedAt.localeCompare(a.savedAt));
+  // Chronological by event date then start time; runsheets with no date go last
+  const when = d => {
+    const date = /^\d{2}\.\d{2}\.\d{4}$/.test(d.date || '') ? d.date.split('.').reverse().join('-') : (d.date || '');
+    return date ? date + ' ' + (/^\d{2}:\d{2}$/.test(d.start || '') ? d.start : '99:99') : '~';
+  };
+  const saved = rsGetSaved().sort((a, b) => {
+    const wa = when(a.data), wb = when(b.data);
+    return wa < wb ? -1 : wa > wb ? 1 : a.savedAt.localeCompare(b.savedAt);
+  });
   if (!saved.length) {
     list.innerHTML = '<div style="padding:12px 16px;font-size:13px;color:var(--text3);">No saved runsheets yet. Click Save Runsheet to keep this one.</div>';
     return;
@@ -3123,12 +3131,13 @@ function rsRenderSavedList() {
   const cur = rsGetCurrentId();
   list.innerHTML = saved.map(r => {
     const d    = r.data;
-    const meta = [d.date ? rsFormatDate(d.date) : 'No date', d.location, d.client].filter(Boolean).map(esc).join(' · ');
-    const when = new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const time = /^\d{2}:\d{2}$/.test(d.start || '') ? rsFormatTime(d.start) : d.start;
+    const meta = [d.date ? rsFormatDate(d.date) : 'No date', time, d.location, d.client].filter(Boolean).map(esc).join(' · ');
+    const savedAt = new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     return `<div class="rs-saved-row${r.id === cur ? ' current' : ''}">
       <div class="rs-saved-info">
         <div class="rs-saved-name">${esc(d.eventName) || 'Untitled'}</div>
-        <div class="rs-saved-meta">${meta} — saved ${esc(when)}</div>
+        <div class="rs-saved-meta">${meta} — saved ${esc(savedAt)}</div>
       </div>
       ${r.id === cur ? '<span style="font-size:11px;color:var(--text3);">Open</span>'
                      : `<button class="btn btn-outline btn-sm" onclick="rsOpenRunsheet('${r.id}')">Open</button>`}
