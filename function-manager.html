@@ -269,13 +269,15 @@
   .mod-label-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text3); }
   .mod-row {
     display: grid;
-    grid-template-columns: 1fr 2fr auto;
+    grid-template-columns: 1fr 2fr auto auto;
     gap: 6px;
     align-items: center;
     margin-bottom: 6px;
   }
   .mod-row.mod-item-row { grid-template-columns: 2fr 90px auto; }
   .mod-row:last-child { margin-bottom: 0; }
+  .mod-combine { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text2); cursor: pointer; white-space: nowrap; }
+  .mod-row .mod-combine input { width: auto; accent-color: var(--accent); cursor: pointer; }
   .mod-row input {
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -1754,6 +1756,7 @@ function renderItem(menuId, subId, item) {
     return `<div class="mod-row">
       <input type="text" value="${esc(mod.group)}"   placeholder="Group name (e.g. Pick a side)"  oninput="updateModifier('${menuId}','${subId}','${item.id}','${mod.id}','group',this.value)">
       <input type="text" value="${esc(mod.options)}" placeholder="Options separated by commas"    oninput="updateModifier('${menuId}','${subId}','${item.id}','${mod.id}','options',this.value)">
+      <label class="mod-combine" title="Kitchen summary: group this dish's meals together and count each option in this group, instead of a separate line per option"><input type="checkbox"${mod.combine ? ' checked' : ''} onchange="updateModifier('${menuId}','${subId}','${item.id}','${mod.id}','combine',this.checked)">Combine</label>
       <button class="btn-icon" onclick="deleteModifier('${menuId}','${subId}','${item.id}','${mod.id}')">✕</button>
     </div>`;
   }).join('')
@@ -3441,20 +3444,47 @@ function rsBuildRunsheet() {
     const mealSort = (a, b) => (dishSortVal(a.meals?.[0]?.dish) - dishSortVal(b.meals?.[0]?.dish)) || getGuestKey(a).localeCompare(getGuestKey(b));
 
     // ── Grouped kitchen summary (no names) — every meal, from every guest, counted individually ──
+    // Choice groups ticked "Combine" don't split lines: meals of the same dish with the same other
+    // choices share one line, with a count per combined option. Meals with notes always keep their own line.
     const mealSummary = {};
     validRows.forEach(r => {
       (r.meals || []).forEach(m => {
         if (!m.dish) return;
-        const key = getMealKey(m);
-        if (!mealSummary[key]) mealSummary[key] = { qty: 0, display: getMealDisplay(m), dish: m.dish };
-        mealSummary[key].qty++;
+        const mods     = typeItems.find(i => i.name === m.dish)?.modifiers || [];
+        const combined = m.notes ? [] : mods.filter(x => (!x.type || x.type === 'group') && x.group && x.combine);
+        const isComb   = a => combined.some(x => x.group === a.group);
+        const fixed    = cleanAddOnList(m).filter(a => !isComb(a));
+        const key      = m.notes ? 'N\x00' + getMealKey(m) : 'C\x00' + [m.dish, ...fixed.map(a => a.text)].join('\x00');
+        if (!mealSummary[key]) mealSummary[key] = { qty: 0, dish: m.dish, notes: m.notes, fixed, combined, tallies: {} };
+        const entry = mealSummary[key];
+        entry.qty++;
+        cleanAddOnList(m).filter(isComb).forEach(a => {
+          const t = entry.tallies[a.group] || (entry.tallies[a.group] = {});
+          t[a.text] = (t[a.text] || 0) + 1;
+        });
       });
     });
+    const summaryDisplay = e => {
+      let html = esc(e.dish) || '—';
+      e.fixed.forEach(a => { html += ' ' + choiceTag(a.text, a.group); });
+      e.combined.forEach(mod => {
+        const t = e.tallies[mod.group];
+        if (!t) return;
+        // options in menu order, then any no longer on the menu
+        const opts = mod.options.split(',').map(s => s.replace(/\s*\([^)]*\)/g, '').trim()).filter(Boolean);
+        const names = [...opts.filter(o => t[o]), ...Object.keys(t).filter(o => !opts.includes(o))];
+        const none = e.qty - Object.values(t).reduce((s, n) => s + n, 0);
+        names.forEach(o => { html += ' ' + choiceTag(e.qty > 1 ? `${o} ×${t[o]}` : o, mod.group); });
+        if (none > 0) html += ' ' + choiceTag(`No ${mod.group} ×${none}`, mod.group);
+      });
+      if (e.notes) html += ` <strong style="color:#d00000;">· ${esc(e.notes)}</strong>`;
+      return html;
+    };
     const groupedRows = Object.values(mealSummary)
-      .sort((a, b) => dishSortVal(a.dish) - dishSortVal(b.dish) || a.dish.localeCompare(b.dish))
-      .map(({ qty, display }) => `<tr>
-        <td style="width:52px;text-align:center;font-weight:700;color:var(--accent);font-size:15px;">${qty}x</td>
-        <td>${display}</td>
+      .sort((a, b) => dishSortVal(a.dish) - dishSortVal(b.dish) || a.dish.localeCompare(b.dish) || !!a.notes - !!b.notes)
+      .map(e => `<tr>
+        <td style="width:52px;text-align:center;font-weight:700;color:var(--accent);font-size:15px;">${e.qty}x</td>
+        <td>${summaryDisplay(e)}</td>
       </tr>`).join('') || '<tr><td colspan="2" style="text-align:center;color:#aaa;padding:16px;font-family:var(--sans);font-size:13px;">No meals added</td></tr>';
 
     // ── Per-guest detail (new page) — sorted & grouped by full meal combo ──
