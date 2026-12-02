@@ -619,6 +619,9 @@
   .rs-guest-table th, .rs-guest-table td { border: 1px solid var(--border); }
   .rs-guest-table th { background: var(--surface2); }
   .rs-choice { display: inline-block; border: 1.5px solid #000; border-radius: 3px; padding: 0 6px; margin: 1px 0 1px 3px; font-size: 12px; font-weight: 700; color: #000; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Kitchen summary Qty and Guest Meals # share one look */
+  .rs-print-table .rs-num-cell { width: 52px; text-align: center; }
+  .rs-print-table td.rs-num-cell { font-size: 16px; font-weight: 700; color: var(--accent); }
   .rs-choice-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; letter-spacing: 0; text-transform: none; }
   .rs-choice-legend .rs-choice { font-size: 10px; margin: 0; }
   .rs-guest-table .meal-cell { border-left: 3px solid var(--accent-mid); vertical-align: middle; }
@@ -3474,8 +3477,8 @@ function rsBuildRunsheet() {
         const opts = mod.options.split(',').map(s => s.replace(/\s*\([^)]*\)/g, '').trim()).filter(Boolean);
         const names = [...opts.filter(o => t[o]), ...Object.keys(t).filter(o => !opts.includes(o))];
         const none = e.qty - Object.values(t).reduce((s, n) => s + n, 0);
-        names.forEach(o => { html += ' ' + choiceTag(e.qty > 1 ? `${o} ×${t[o]}` : o, mod.group); });
-        if (none > 0) html += ' ' + choiceTag(`No ${mod.group} ×${none}`, mod.group);
+        names.forEach(o => { html += ' ' + choiceTag(e.qty > 1 ? `${t[o]}x ${o}` : o, mod.group); });
+        if (none > 0) html += ' ' + choiceTag(`${none}x No ${mod.group}`, mod.group);
       });
       if (e.notes) html += ` <strong style="color:#d00000;">· ${esc(e.notes)}</strong>`;
       return html;
@@ -3483,7 +3486,7 @@ function rsBuildRunsheet() {
     const groupedRows = Object.values(mealSummary)
       .sort((a, b) => dishSortVal(a.dish) - dishSortVal(b.dish) || a.dish.localeCompare(b.dish) || !!a.notes - !!b.notes)
       .map(e => `<tr>
-        <td style="width:52px;text-align:center;font-weight:700;color:var(--accent);font-size:15px;">${e.qty}x</td>
+        <td class="rs-num-cell">${e.qty}x</td>
         <td>${summaryDisplay(e)}</td>
       </tr>`).join('') || '<tr><td colspan="2" style="text-align:center;color:#aaa;padding:16px;font-family:var(--sans);font-size:13px;">No meals added</td></tr>';
 
@@ -3504,7 +3507,7 @@ function rsBuildRunsheet() {
         const isInner = !isFirst;
         const rowClass = gi > 0 && isFirst ? 'group-start' : isInner ? 'inner-row' : '';
         guestRows += `<tr${rowClass ? ` class="${rowClass}"` : ''}>
-          <td style="width:44px;text-align:center;font-weight:700;color:var(--accent);font-size:16px;">${guestNum++}</td>
+          <td class="rs-num-cell">${guestNum++}</td>
           <td>${esc(r.name) || '—'}</td>
           ${isFirst ? `<td rowspan="${group.guests.length}" class="meal-cell">${group.display}</td>` : ''}
         </tr>`;
@@ -3517,7 +3520,7 @@ function rsBuildRunsheet() {
       <div class="rs-section-title" style="page-break-before:always;">Guest Meals <div class="rs-food-badge">${esc(opt?.label || type)}</div>${legendHtml}</div>
       <div class="rs-body-row full" style="padding:0;">
         <table class="rs-print-table rs-guest-table" style="margin-bottom:80px;">
-          <thead><tr><th style="width:44px;text-align:center;">#</th><th>Guest Name</th><th>Meal</th></tr></thead>
+          <thead><tr><th class="rs-num-cell">#</th><th>Guest Name</th><th>Meal</th></tr></thead>
           <tbody>${guestRows}</tbody>
         </table>
       </div>
@@ -3529,7 +3532,7 @@ function rsBuildRunsheet() {
       <div class="rs-section-title">Food Selection <div class="rs-food-badge">${esc(opt?.label || type)}</div>${legendHtml}</div>
       <div class="rs-body-row full" style="padding:0;">
         <table class="rs-print-table">
-          <thead><tr><th style="width:52px;">Qty</th><th>Meal</th></tr></thead>
+          <thead><tr><th class="rs-num-cell">Qty</th><th>Meal</th></tr></thead>
           <tbody>${groupedRows}</tbody>
         </table>
       </div>`;
