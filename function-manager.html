@@ -484,6 +484,8 @@
   .rs-saved-info { flex: 1; min-width: 0; }
   .rs-saved-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rs-saved-meta { font-size: 11px; color: var(--text3); }
+  .rs-printed { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); cursor: pointer; white-space: nowrap; }
+  .rs-printed input { accent-color: var(--accent); cursor: pointer; }
 
   .rs-field { display: flex; flex-direction: column; gap: 4px; }
   .rs-field label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text2); }
@@ -3079,7 +3081,7 @@ function rsSaveRunsheet() {
   const id    = rsGetCurrentId() || ('rs_' + Date.now().toString(36));
   const entry = { id, savedAt: new Date().toISOString(), data: rsGetFormData() };
   const idx   = saved.findIndex(r => r.id === id);
-  if (idx >= 0) saved[idx] = entry; else saved.unshift(entry);
+  if (idx >= 0) saved[idx] = { ...saved[idx], ...entry }; else saved.unshift(entry); // keeps the Printed tick
   try {
     localStorage.setItem(RS_SAVED_KEY, JSON.stringify(saved));
   } catch(e) {
@@ -3101,6 +3103,14 @@ function rsOpenRunsheet(id) {
   rsSetCurrentId(id);
   rsLoadFormData();
   rsCheckpoint();
+}
+
+function rsSetPrinted(id, printed) {
+  const saved = rsGetSaved();
+  const entry = saved.find(r => r.id === id);
+  if (!entry) return;
+  entry.printed = printed;
+  localStorage.setItem(RS_SAVED_KEY, JSON.stringify(saved));
 }
 
 function rsDeleteRunsheet(id) {
@@ -3152,6 +3162,7 @@ function rsRenderSavedList() {
       </div>
       ${r.id === cur ? '<span style="font-size:11px;color:var(--text3);">Open</span>'
                      : `<button class="btn btn-outline btn-sm" onclick="rsOpenRunsheet('${r.id}')">Open</button>`}
+      <label class="rs-printed"><input type="checkbox"${r.printed ? ' checked' : ''} onchange="rsSetPrinted('${r.id}', this.checked)">Printed</label>
       <button class="btn btn-outline btn-sm" onclick="rsDeleteRunsheet('${r.id}')">Delete</button>
     </div>`;
   }).join('');
