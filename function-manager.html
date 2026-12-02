@@ -488,6 +488,10 @@
   .rs-saved-meta { font-size: 11px; color: var(--text3); }
   .rs-printed { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); cursor: pointer; white-space: nowrap; }
   .rs-printed input { accent-color: var(--accent); cursor: pointer; }
+  .rs-saved-row.printed .rs-saved-name { color: var(--text3); text-decoration: line-through; text-decoration-color: var(--text3); }
+  .rs-saved-row.printed .rs-saved-meta { opacity: 0.6; }
+  .rs-saved-row.printed .rs-printed { color: var(--accent); font-weight: 700; }
+  .rs-printed-badge { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; line-height: 1.7; vertical-align: 1px; text-decoration: none; }
 
   .rs-field { display: flex; flex-direction: column; gap: 4px; }
   .rs-field label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text2); }
@@ -3117,6 +3121,7 @@ function rsSetPrinted(id, printed) {
   if (!entry) return;
   entry.printed = printed;
   localStorage.setItem(RS_SAVED_KEY, JSON.stringify(saved));
+  rsRenderSavedList();
 }
 
 function rsDeleteRunsheet(id) {
@@ -3161,9 +3166,9 @@ function rsRenderSavedList() {
     const time = /^\d{2}:\d{2}$/.test(d.start || '') ? rsFormatTime(d.start) : d.start;
     const meta = [d.date ? rsFormatDate(d.date) : 'No date', time, d.location, d.client].filter(Boolean).map(esc).join(' · ');
     const savedAt = new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    return `<div class="rs-saved-row${r.id === cur ? ' current' : ''}">
+    return `<div class="rs-saved-row${r.id === cur ? ' current' : ''}${r.printed ? ' printed' : ''}">
       <div class="rs-saved-info">
-        <div class="rs-saved-name">${esc(d.eventName) || 'Untitled'}</div>
+        <div class="rs-saved-name">${r.printed ? '<span class="rs-printed-badge">✓ Printed</span>' : ''}${esc(d.eventName) || 'Untitled'}</div>
         <div class="rs-saved-meta">${meta} — saved ${esc(savedAt)}</div>
       </div>
       ${r.id === cur ? '<span style="font-size:11px;color:var(--text3);">Open</span>'
