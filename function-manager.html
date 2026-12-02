@@ -491,6 +491,7 @@
   .rs-saved-row.printed .rs-saved-name { color: var(--text3); text-decoration: line-through; text-decoration-color: var(--text3); }
   .rs-saved-row.printed .rs-saved-meta { opacity: 0.6; }
   .rs-saved-row.printed .rs-flag-printed, .rs-saved-row.kitchen .rs-flag-kitchen { color: var(--accent); font-weight: 700; }
+  .rs-printed-badge.rs-nofood-badge { background: transparent; color: var(--text3); box-shadow: inset 0 0 0 1.5px var(--text3); }
   .rs-printed-badge.rs-kitchen-badge { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
   .rs-printed-badge { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; line-height: 1.7; vertical-align: 1px; text-decoration: none; }
 
@@ -3116,7 +3117,13 @@ function rsOpenRunsheet(id) {
   rsCheckpoint();
 }
 
-// Tick-box flags on a saved runsheet: 'printed', 'kitchen' (kitchen notified)
+// Kitchen box cycles: unticked → ticked (kitchen notified) → No Food → unticked
+function rsCycleKitchen(id) {
+  const k = rsGetSaved().find(r => r.id === id)?.kitchen;
+  rsSetFlag(id, 'kitchen', k === 'nofood' ? false : k ? 'nofood' : true);
+}
+
+// Tick-box flags on a saved runsheet: 'printed', 'kitchen' (true = kitchen notified, 'nofood' = no food)
 function rsSetFlag(id, flag, value) {
   const saved = rsGetSaved();
   const entry = saved.find(r => r.id === id);
@@ -3168,18 +3175,19 @@ function rsRenderSavedList() {
     const time = /^\d{2}:\d{2}$/.test(d.start || '') ? rsFormatTime(d.start) : d.start;
     const meta = [d.date ? rsFormatDate(d.date) : 'No date', time, d.location, d.client].filter(Boolean).map(esc).join(' · ');
     const savedAt = new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    return `<div class="rs-saved-row${r.id === cur ? ' current' : ''}${r.printed ? ' printed' : ''}${r.kitchen ? ' kitchen' : ''}">
+    return `<div class="rs-saved-row${r.id === cur ? ' current' : ''}${r.printed ? ' printed' : ''}${r.kitchen === true ? ' kitchen' : ''}">
       <div class="rs-saved-info">
-        <div class="rs-saved-name">${r.printed ? '<span class="rs-printed-badge">✓ Printed</span>' : ''}${r.kitchen ? '<span class="rs-printed-badge rs-kitchen-badge">✓ Kitchen</span>' : ''}${esc(d.eventName) || 'Untitled'}</div>
+        <div class="rs-saved-name">${r.printed ? '<span class="rs-printed-badge">✓ Printed</span>' : ''}${r.kitchen === true ? '<span class="rs-printed-badge rs-kitchen-badge">✓ Kitchen</span>' : ''}${r.kitchen === 'nofood' ? '<span class="rs-printed-badge rs-nofood-badge">No Food</span>' : ''}${esc(d.eventName) || 'Untitled'}</div>
         <div class="rs-saved-meta">${meta} — saved ${esc(savedAt)}</div>
       </div>
       ${r.id === cur ? '<span style="font-size:11px;color:var(--text3);">Open</span>'
                      : `<button class="btn btn-outline btn-sm" onclick="rsOpenRunsheet('${r.id}')">Open</button>`}
-      <label class="rs-printed rs-flag-kitchen"><input type="checkbox"${r.kitchen ? ' checked' : ''} onchange="rsSetFlag('${r.id}', 'kitchen', this.checked)">Kitchen</label>
+      <label class="rs-printed rs-flag-kitchen" title="Click to cycle: Kitchen notified → No Food → off"><input type="checkbox"${r.kitchen === true ? ' checked' : ''}${r.kitchen === 'nofood' ? ' data-nofood' : ''} onchange="rsCycleKitchen('${r.id}')">${r.kitchen === 'nofood' ? 'No Food' : 'Kitchen'}</label>
       <label class="rs-printed rs-flag-printed"><input type="checkbox"${r.printed ? ' checked' : ''} onchange="rsSetFlag('${r.id}', 'printed', this.checked)">Printed</label>
       <button class="btn btn-outline btn-sm" onclick="rsDeleteRunsheet('${r.id}')">Delete</button>
     </div>`;
   }).join('');
+  list.querySelectorAll('input[data-nofood]').forEach(cb => { cb.indeterminate = true; });
 }
 
 function rsGetFormData() {
