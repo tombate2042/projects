@@ -3423,7 +3423,7 @@ function rsBuildRunsheet() {
         const isInner = !isFirst;
         const rowClass = gi > 0 && isFirst ? 'group-start' : isInner ? 'inner-row' : '';
         guestRows += `<tr${rowClass ? ` class="${rowClass}"` : ''}>
-          <td style="width:32px;text-align:center;color:var(--text3);font-size:11px;">${guestNum++}</td>
+          <td style="width:44px;text-align:center;font-weight:700;color:var(--accent);font-size:16px;">${guestNum++}</td>
           <td>${esc(r.name) || '—'}</td>
           ${isFirst ? `<td rowspan="${group.guests.length}" class="meal-cell">${group.display}</td>` : ''}
         </tr>`;
@@ -3436,7 +3436,7 @@ function rsBuildRunsheet() {
       <div class="rs-section-title" style="page-break-before:always;">Guest Meals <div class="rs-food-badge">${esc(opt?.label || type)}</div></div>
       <div class="rs-body-row full" style="padding:0;">
         <table class="rs-print-table rs-guest-table" style="margin-bottom:80px;">
-          <thead><tr><th style="width:32px;">#</th><th>Guest Name</th><th>Meal</th></tr></thead>
+          <thead><tr><th style="width:44px;text-align:center;">#</th><th>Guest Name</th><th>Meal</th></tr></thead>
           <tbody>${guestRows}</tbody>
         </table>
       </div>
