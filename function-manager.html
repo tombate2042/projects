@@ -614,6 +614,9 @@
   .rs-print-table tr:last-child td { border-bottom: none; }
   .rs-guest-table th, .rs-guest-table td { border: 1px solid var(--border); }
   .rs-guest-table th { background: var(--surface2); }
+  .rs-choice { display: inline-block; border: 1.5px solid #000; border-radius: 3px; padding: 0 6px; margin: 1px 0 1px 3px; font-size: 12px; font-weight: 700; color: #000; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rs-choice-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; letter-spacing: 0; text-transform: none; }
+  .rs-choice-legend .rs-choice { font-size: 10px; margin: 0; }
   .rs-guest-table .meal-cell { border-left: 3px solid var(--accent-mid); vertical-align: middle; }
   .rs-guest-table .group-start td { border-top: 2px solid var(--border); }
   .rs-notes-cell { padding: 16px 24px; font-size: 14px; line-height: 1.6; color: var(--text); min-height: 60px; font-family: var(--sans); }
@@ -2406,6 +2409,14 @@ function hexMixWhite(hex, amount) {
   return '#' + mix(r) + mix(g) + mix(b);
 }
 
+function hexToHue(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
 function rsApplySpaceColours(space) {
   const c1    = space?.color1 || '#748575';
   const c2    = space?.color2 || '#8a9b8b';
@@ -3354,10 +3365,40 @@ function rsBuildRunsheet() {
   if (type && pkgType === 'alacarte') {
     const validRows = (d.bistroRows || []).filter(r => r.name || (r.meals || []).some(m => m.dish));
 
-    // strip prices in brackets and return clean addon text
-    const cleanAddOns = m => (m.addOns || [])
-      .map(a => a.split(':').pop().replace(/\s*\([^)]*\)/g, '').trim())
-      .filter(Boolean).join(' · ');
+    // choices in the dish's choice-group order (e.g. cooking temp before sauce), add-ons last,
+    // with prices in brackets stripped
+    const typeItems = rsGetAllItemsForType(type);
+    const cleanAddOnList = m => {
+      const mods  = typeItems.find(i => i.name === m.dish)?.modifiers || [];
+      const order = mods.filter(x => (!x.type || x.type === 'group') && x.group).map(x => x.group);
+      const rank  = a => { const g = a.split(':')[0]; return g === '_addon' ? 9998 : (order.indexOf(g) + 1 || 9997); };
+      return [...(m.addOns || [])]
+        .sort((a, b) => rank(a) - rank(b))
+        .map(a => ({ group: a.split(':')[0], text: a.split(':').pop().replace(/\s*\([^)]*\)/g, '').trim() }))
+        .filter(a => a.text);
+    };
+    const cleanAddOns = m => cleanAddOnList(m).map(a => a.text).join(' · ');
+
+    // one muted colour per choice group name (same group = same colour on every dish), built from the
+    // location's theme colour: the first group uses the theme hue, the rest are spaced evenly around it
+    const groupNames = [...new Set(typeItems.flatMap(i => (i.modifiers || [])
+      .filter(x => (!x.type || x.type === 'group') && x.group).map(x => x.group)))];
+    const space    = (data.venue?.spaces || []).find(s => s.name === d.location);
+    const baseHue  = hexToHue(space?.color1 || '#748575');
+    const hueStep  = 360 / Math.max(groupNames.length, 3);
+    const choiceColour = g => {
+      if (g === '_addon') return { fg: `hsl(${baseHue},6%,35%)`, bg: `hsl(${baseHue},6%,94%)` };
+      const hue = (baseHue + Math.max(groupNames.indexOf(g), 0) * hueStep) % 360;
+      return { fg: `hsl(${hue},24%,33%)`, bg: `hsl(${hue},24%,92%)` };
+    };
+    const choiceTag = (text, g) => { const c = choiceColour(g);
+      return `<span class="rs-choice" style="color:${c.fg};border-color:${c.fg};background:${c.bg};">${esc(text)}</span>`; };
+
+    // key showing only the groups used on this runsheet, in menu order
+    const usedGroups = new Set(validRows.flatMap(r => (r.meals || []).flatMap(m => (m.addOns || []).map(a => a.split(':')[0]))));
+    const legend = [...groupNames.filter(g => usedGroups.has(g)), ...(usedGroups.has('_addon') ? ['_addon'] : [])]
+      .map(g => choiceTag(g === '_addon' ? 'Add Ons' : g, g)).join('');
+    const legendHtml = legend ? `<span class="rs-choice-legend">${legend}</span>` : '';
 
     // build dish order from subcategory item layout
     const menuItemOrder = {};
@@ -3371,11 +3412,10 @@ function rsBuildRunsheet() {
     // plain-text key for a single meal (dish + addons + notes)
     const getMealKey = m => [m.dish || '—', cleanAddOns(m), m.notes || ''].filter(Boolean).join('\x00');
 
-    // HTML display for a single meal — addons black bold inline, notes red bold inline
+    // HTML display for a single meal — each choice in its own equal-weight tag, notes red bold inline
     const getMealDisplay = m => {
-      const addOns = cleanAddOns(m);
       let html = esc(m.dish) || '—';
-      if (addOns) html += ` <strong style="color:#000;">· ${esc(addOns)}</strong>`;
+      cleanAddOnList(m).forEach(a => { html += ' ' + choiceTag(a.text, a.group); });
       if (m.notes) html += ` <strong style="color:#d00000;">· ${esc(m.notes)}</strong>`;
       return html;
     };
@@ -3433,7 +3473,7 @@ function rsBuildRunsheet() {
 
     guestMealsSection = `
       <div class="rs-page-break">Page 2</div>
-      <div class="rs-section-title" style="page-break-before:always;">Guest Meals <div class="rs-food-badge">${esc(opt?.label || type)}</div></div>
+      <div class="rs-section-title" style="page-break-before:always;">Guest Meals <div class="rs-food-badge">${esc(opt?.label || type)}</div>${legendHtml}</div>
       <div class="rs-body-row full" style="padding:0;">
         <table class="rs-print-table rs-guest-table" style="margin-bottom:80px;">
           <thead><tr><th style="width:44px;text-align:center;">#</th><th>Guest Name</th><th>Meal</th></tr></thead>
@@ -3445,7 +3485,7 @@ function rsBuildRunsheet() {
         <span>${esc(venueName)} — Confidential Event Runsheet</span>
       </div>`;
     foodHtml = `
-      <div class="rs-section-title">Food Selection <div class="rs-food-badge">${esc(opt?.label || type)}</div></div>
+      <div class="rs-section-title">Food Selection <div class="rs-food-badge">${esc(opt?.label || type)}</div>${legendHtml}</div>
       <div class="rs-body-row full" style="padding:0;">
         <table class="rs-print-table">
           <thead><tr><th style="width:52px;">Qty</th><th>Meal</th></tr></thead>
