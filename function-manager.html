@@ -496,6 +496,7 @@
   .rs-printed-badge { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; line-height: 1.7; vertical-align: 1px; text-decoration: none; }
 
   .rs-field { display: flex; flex-direction: column; gap: 4px; }
+  .rs-extra-row { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
   .rs-field label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text2); }
   .rs-field input, .rs-field select, .rs-field textarea {
     border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px;
@@ -995,8 +996,11 @@
       <div class="rs-card-body rs-grid-2">
         <div class="rs-field"><label>Food Cost</label><input type="text" id="rs-food-cost" placeholder="auto-calculated" oninput="rsFoodCostIsAuto=false;rsAutoSave()"></div>
         <div class="rs-field"><label>Prepaid Amount</label><input type="text" id="rs-prepaid" placeholder="e.g. $500" oninput="rsAutoSave()"></div>
-        <div class="rs-field"><label>Extra Cost Title</label><input type="text" id="rs-extra-cost-title" placeholder="e.g. AV Hire" oninput="rsAutoSave()"></div>
-        <div class="rs-field"><label>Extra Cost Amount</label><input type="text" id="rs-extra-cost" placeholder="e.g. $150" oninput="rsAutoSave()"></div>
+        <div class="rs-field" style="grid-column:1 / -1;">
+          <label>Extra Costs</label>
+          <div id="rs-extra-costs"></div>
+          <button type="button" class="btn btn-add btn-sm" style="align-self:flex-start;" onclick="rsAddExtraCost()">+ Add extra cost</button>
+        </div>
       </div>
     </div>
 
@@ -2393,15 +2397,17 @@ let rsFoodCostIsAuto       = true;
 let rsAddonItems           = {};
 let rsAddonExpandedSubcats = new Set();
 let rsAddonsOpen           = false;
+let rsExtraCosts           = [];   // [{ title, amount }]
 
 function rsInit() {
   rsRenderLocButtons();
   rsRenderFoodTypeGrid();
   rsLoadFormData();
+  rsRenderExtraCosts();
   // compare against the stored copy, so edits made before a tab switch or reload still show as unsaved
   const entry = rsGetSaved().find(r => r.id === rsGetCurrentId());
   if (!entry) rsSetCurrentId(null);
-  rsSavedSnapshot = entry ? JSON.stringify(entry.data) : null;
+  rsSavedSnapshot = entry ? rsSnapshot(entry.data) : null;
   rsRenderSavedList();
   rsUpdateSaveStatus();
 }
@@ -3046,6 +3052,34 @@ function rsCalcFoodCost() {
 }
 
 /* ── Persistence ── */
+/* ── Extra costs (any number of title + amount rows) ── */
+function rsRenderExtraCosts() {
+  const wrap = document.getElementById('rs-extra-costs');
+  if (!wrap) return;
+  if (!rsExtraCosts.length) rsExtraCosts = [{ title: '', amount: '' }];
+  wrap.innerHTML = rsExtraCosts.map((c, i) => `<div class="rs-extra-row">
+    <input type="text" value="${esc(c.title)}"  placeholder="e.g. AV Hire" oninput="rsExtraCosts[${i}].title=this.value;rsAutoSave()">
+    <input type="text" value="${esc(c.amount)}" placeholder="e.g. $150"   oninput="rsExtraCosts[${i}].amount=this.value;rsAutoSave()">
+    <button type="button" class="btn-icon" title="Remove" onclick="rsRemoveExtraCost(${i})">✕</button>
+  </div>`).join('');
+}
+function rsAddExtraCost() {
+  rsExtraCosts.push({ title: '', amount: '' });
+  rsRenderExtraCosts();
+  document.querySelector('#rs-extra-costs .rs-extra-row:last-child input')?.focus();
+  rsAutoSave();
+}
+function rsRemoveExtraCost(i) {
+  rsExtraCosts.splice(i, 1);
+  rsRenderExtraCosts();
+  rsAutoSave();
+}
+// Older runsheets stored a single extraCostTitle / extraCost pair
+function rsReadExtraCosts(d) {
+  if (Array.isArray(d.extraCosts)) return d.extraCosts.map(c => ({ title: c.title || '', amount: c.amount || '' }));
+  return d.extraCostTitle || d.extraCost ? [{ title: d.extraCostTitle || '', amount: d.extraCost || '' }] : [];
+}
+
 function rsAutoSave() {
   localStorage.setItem('rr_form', JSON.stringify(rsGetFormData()));
   rsUpdateSaveStatus();
@@ -3059,6 +3093,14 @@ const RS_SAVED_KEY   = 'rr_saved';
 const RS_CURRENT_KEY = 'rr_current_id';
 let rsSavedSnapshot  = null; // form data as of the last save/open, to detect unsaved changes
 
+// Comparable form of saved data: old single extra cost read as a list, keys sorted
+function rsSnapshot(d) {
+  const { extraCostTitle, extraCost, ...rest } = d;
+  rest.extraCosts = rsReadExtraCosts(d).filter(c => c.title.trim() || c.amount.trim());
+  return JSON.stringify(rest, (k, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
+}
+
 function rsGetSaved() {
   try { return JSON.parse(localStorage.getItem(RS_SAVED_KEY) || '[]'); } catch(e) { return []; }
 }
@@ -3068,15 +3110,14 @@ function rsSetCurrentId(id) { id ? localStorage.setItem(RS_CURRENT_KEY, id) : lo
 // Record the current form as the "clean" state, then refresh the list and status
 function rsCheckpoint() {
   const id = rsGetCurrentId();
-  rsSavedSnapshot = id && rsGetSaved().some(r => r.id === id) ? JSON.stringify(rsGetFormData()) : null;
+  rsSavedSnapshot = id && rsGetSaved().some(r => r.id === id) ? rsSnapshot(rsGetFormData()) : null;
   if (!rsSavedSnapshot) rsSetCurrentId(null);
   rsRenderSavedList();
   rsUpdateSaveStatus();
 }
 
 function rsHasUnsavedChanges() {
-  const cur = JSON.stringify(rsGetFormData());
-  if (rsSavedSnapshot) return cur !== rsSavedSnapshot;
+  if (rsSavedSnapshot) return rsSnapshot(rsGetFormData()) !== rsSavedSnapshot;
   const d = rsGetFormData();
   return !!(d.eventName || d.date || d.client || d.menuType || !rsRTEEmpty(d.notes) || !rsRTEEmpty(d.notes2));
 }
@@ -3202,8 +3243,7 @@ function rsGetFormData() {
     contact:       rsV('rs-contact'),
     foodCost:      rsV('rs-food-cost'),
     prepaid:       rsV('rs-prepaid'),
-    extraCostTitle: rsV('rs-extra-cost-title'),
-    extraCost:      rsV('rs-extra-cost'),
+    extraCosts:     rsExtraCosts.filter(c => c.title.trim() || c.amount.trim()),
     notes:         rsRTEGet('rs-notes'),
     notes2:        rsRTEGet('rs-notes2'),
     menuType:         rsCurrentMenuType,
@@ -3247,8 +3287,8 @@ function rsLoadFormData() {
     rsSV('rs-contact',    d.contact);
     rsSV('rs-food-cost',  d.foodCost);
     rsSV('rs-prepaid',    d.prepaid);
-    rsSV('rs-extra-cost-title', d.extraCostTitle);
-    rsSV('rs-extra-cost',       d.extraCost);
+    rsExtraCosts = rsReadExtraCosts(d);
+    rsRenderExtraCosts();
     rsRTESet('rs-notes',  d.notes);
     rsRTESet('rs-notes2', d.notes2);
     rsSelectedItems  = d.selectedItems || {};
@@ -3282,7 +3322,9 @@ function rsClearForm() {
 // Empty the form and start a new, unsaved runsheet (saved runsheets are untouched)
 function rsResetForm() {
   ['rs-event-name','rs-date','rs-start','rs-end','rs-pax','rs-location',
-   'rs-client','rs-contact','rs-food-cost','rs-prepaid','rs-extra-cost-title','rs-extra-cost'].forEach(id => rsSV(id, ''));
+   'rs-client','rs-contact','rs-food-cost','rs-prepaid'].forEach(id => rsSV(id, ''));
+  rsExtraCosts = [];
+  rsRenderExtraCosts();
   rsRTESet('rs-notes',  '');
   rsRTESet('rs-notes2', '');
   rsCurrentMenuType      = null;
@@ -3637,16 +3679,18 @@ function rsBuildRunsheet() {
           <div style="flex:1;padding:14px 16px;">
             <div class="rs-cell-label">Costs</div>
             ${(() => {
-              const foodCost   = parsePrice(d.foodCost);
-              const extraCost  = parsePrice(d.extraCost);
-              const extraTitle = (d.extraCostTitle || '').trim() || 'Extra Cost';
-              if (!d.foodCost && !extraCost) return `<div class="rs-cell-value">—</div>`;
-              if (!extraCost) return `<div class="rs-cell-value">${d.foodCost ? (d.foodCost.trim().startsWith('$') ? esc(d.foodCost.trim()) : '$' + esc(d.foodCost.trim())) : '—'}</div>`;
-              const fmt = n => '$' + (n % 1 === 0 ? n : n.toFixed(2)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+              const foodCost = parsePrice(d.foodCost);
+              const extras   = rsReadExtraCosts(d)
+                .map(c => ({ title: c.title.trim() || 'Extra Cost', amount: parsePrice(c.amount) }))
+                .filter(c => c.amount);
+              if (!d.foodCost && !extras.length) return `<div class="rs-cell-value">—</div>`;
+              if (!extras.length) return `<div class="rs-cell-value">${d.foodCost ? (d.foodCost.trim().startsWith('$') ? esc(d.foodCost.trim()) : '$' + esc(d.foodCost.trim())) : '—'}</div>`;
+              const fmt  = n => '$' + (n % 1 === 0 ? n : n.toFixed(2)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+              const line = (label, n) => `<div style="display:flex;justify-content:space-between;gap:8px;"><span>${esc(label)}</span><span>${fmt(n)}</span></div>`;
               return `<div style="font-size:13px;line-height:1.6;">
-                <div style="display:flex;justify-content:space-between;gap:8px;"><span>Food Cost</span><span>${fmt(foodCost)}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:8px;"><span>${esc(extraTitle)}</span><span>${fmt(extraCost)}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;border-top:1px solid var(--border);margin-top:2px;padding-top:2px;"><span>Total</span><span>${fmt(foodCost + extraCost)}</span></div>
+                ${line('Food Cost', foodCost)}
+                ${extras.map(c => line(c.title, c.amount)).join('')}
+                <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;border-top:1px solid var(--border);margin-top:2px;padding-top:2px;"><span>Total</span><span>${fmt(foodCost + extras.reduce((s, c) => s + c.amount, 0))}</span></div>
               </div>`;
             })()}
           </div>
