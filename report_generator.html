@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Republic Bar — Daily Trading Report</title>
+<title>The Republic — Report</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -147,6 +147,7 @@
   }
 
   input[type="text"],
+  input[type="date"],
   input[type="number"],
   select,
   textarea {
@@ -364,91 +365,26 @@
 <div class="page">
 
   <div class="card expanded">
-    <div class="floor-title card-toggle">Shift <span class="chevron">▶</span></div>
+    <div class="floor-title card-toggle">Details <span class="chevron">▶</span></div>
     <div class="card-body">
       <div style="display: flex; flex-direction: column; gap: 12px;">
         <div class="input-group">
-          <label>Day</label>
-          <select id="rpt-day">
-            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
-            <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
-          </select>
+          <label>Date</label>
+          <input type="date" id="rpt-date" />
         </div>
         <div class="input-group">
-          <label>Shift</label>
-          <div class="multi-select" id="rpt-session">
-            <button type="button" class="ms-option" data-value="Day" data-tip="Open – 4pm">Day</button>
-            <button type="button" class="ms-option" data-value="Happy Hour" data-tip="5pm – 7pm">Happy Hour</button>
-            <button type="button" class="ms-option" data-value="Night" data-tip="4pm – 10pm">Night</button>
-            <button type="button" class="ms-option" data-value="Late Night" data-tip="10pm – Close">Late Night</button>
-          </div>
+          <label>Managers</label>
+          <input type="text" id="rpt-managers" placeholder="Who was on" />
+        </div>
+        <div class="input-group">
+          <label>Weather</label>
+          <input type="text" id="rpt-weather" placeholder="e.g. 28° and sunny, storm from 8pm" />
         </div>
       </div>
     </div>
   </div>
 
-  <div class="card expanded">
-    <div class="floor-title card-toggle">Revenue <span class="chevron">▶</span></div>
-    <div class="card-body">
-      <div class="grid-2">
-        <div class="input-group" style="grid-column: span 2;">
-          <label>Beverage revenue ($)</label>
-          <input type="number" id="rev-bev" placeholder="0" min="0" step="1" />
-        </div>
-        <div class="input-group">
-          <label>Food revenue ($)</label>
-          <input type="number" id="rev-food" placeholder="0" min="0" step="1" />
-        </div>
-        <div class="input-group">
-          <label>Covers</label>
-          <input type="number" id="rev-covers" placeholder="0" min="0" step="1" />
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <p class="section-label" style="margin-top: 2rem;">Floor reports</p>
-
-  <div class="card">
-    <div class="floor-title card-toggle">Taylor's Rooftop <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="floor-rt" placeholder="Notes for Taylor's Rooftop…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">Sports Bar <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="floor-sb" placeholder="Notes for Sports Bar…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">Bistro <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="floor-bi" placeholder="Notes for Bistro…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">Republic Bar <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="floor-rb" placeholder="Notes for Republic Bar…"></textarea></div>
-  </div>
-
-  <p class="section-label" style="margin-top: 2rem;">Other</p>
-
-  <div class="card">
-    <div class="floor-title card-toggle">Gaming <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="sec-gaming" placeholder="Gaming notes…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">DJs <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="sec-djs" placeholder="DJ notes…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">Security <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="sec-security" placeholder="Security notes…"></textarea></div>
-  </div>
-  <div class="card">
-    <div class="floor-title card-toggle">Staff <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="sec-staff" placeholder="Staff notes…"></textarea></div>
-  </div>
-
-  <div class="card" style="margin-top: 2rem;">
-    <div class="floor-title card-toggle">Incidents / notes <span class="chevron">▶</span></div>
-    <div class="card-body"><textarea id="rpt-notes" placeholder="Any incidents, maintenance issues, staff matters, or notable events from the shift…"></textarea></div>
-  </div>
+  <div id="sections"></div>
 
   <div class="btn-row">
     <button class="btn-primary" onclick="generate()">Generate report</button>
@@ -469,68 +405,86 @@
 </div>
 
 <script>
-  function num(id) { return parseFloat(document.getElementById(id).value) || 0; }
-  function val(id) { return document.getElementById(id).value.trim(); }
-
-  function fmtMoney(n) { return '$' + Math.round(n).toLocaleString('en-AU'); }
-
-function getSelectedSessions() {
-    return [...document.querySelectorAll('#rpt-session .ms-option.selected')].map(b => b.dataset.value);
-  }
-
-  const floors = [
-    { id: 'rt', label: "Taylor's Rooftop" },
-    { id: 'sb', label: 'Sports Bar' },
-    { id: 'bi', label: 'Bistro' },
-    { id: 'rb', label: 'Republic Bar' },
+  // Report sections, in output order. `selects` are single-choice button groups.
+  const SECTIONS = [
+    { id: 'overview',    title: '📊 *Venue Overview*',             hint: 'Overall trade, bookings, peak periods and venue atmosphere.' },
+    { id: 'publicbar',   title: '*Public Bar*',                    hint: 'Lunch, afternoon, happy hour and evening trade.' },
+    { id: 'bistro',      title: '*Bistro*',                        hint: 'Bookings, food service, trade and guest feedback.' },
+    { id: 'sportsbar',   title: '*Sports Bar*',                    hint: 'Trade, bookings, pool, darts and atmosphere.' },
+    { id: 'rooftop',     title: "*Taylor's Rooftop*",              hint: 'Trade, bookings, weather impact and atmosphere.' },
+    { id: 'gaming',      title: '*Gaming*',                        hint: 'Trade, regulars and general observations.' },
+    { id: 'kitchen',     title: '👨‍🍳 *Kitchen*',                    hint: 'Service, ticket times, food quality and communication.' },
+    { id: 'team',        title: '🙌 *Team*',                       hint: 'Overall performance, teamwork, staffing and areas for improvement.' },
+    { id: 'shoutouts',   title: '🌟 *Team Shout-outs*',            hint: 'Recognise individuals who went above and beyond.' },
+    { id: 'guards',      title: '🛡️ *Guards*',                     hint: 'Punctuality, positioning, performance and guest management.' },
+    { id: 'dj',          title: '🎧 *DJ*',                         hint: 'Punctuality, music, atmosphere and guest engagement.' },
+    { id: 'incidents',   title: '⚠️ *Incidents & Guest Feedback*', hint: 'Complaints, incidents, positive feedback and resolutions.',
+      selects: [
+        { id: 'sc-incidents', label: 'All relevant incidents recorded in StarComply?', options: ['Yes', 'No', 'N/A'] },
+        { id: 'sc-nightly',   label: 'Nightly StarComply completed?',                 options: ['Yes', 'No'] },
+      ] },
+    { id: 'maintenance', title: '🔧 *Maintenance & Operations*',   hint: 'Equipment faults, stock shortages and operational issues.' },
+    { id: 'followup',    title: '📝 *Follow-up & Handover*',       hint: 'Outstanding tasks and anything requiring further attention.' },
   ];
 
+  // Card label = title without WhatsApp asterisks
+  const plain = t => t.replace(/\*/g, '');
+
+  function buildForm() {
+    const wrap = document.getElementById('sections');
+    wrap.innerHTML = SECTIONS.map(s => `
+      <div class="card">
+        <div class="floor-title card-toggle">${plain(s.title)} <span class="chevron">▶</span></div>
+        <div class="card-body">
+          <textarea id="sec-${s.id}" placeholder="${s.hint}"></textarea>
+          ${(s.selects || []).map(sel => `
+            <div class="input-group" style="margin-top: 12px;">
+              <label>${sel.label}</label>
+              <div class="multi-select single-select" id="${sel.id}">
+                ${sel.options.map(o => `<button type="button" class="ms-option" data-value="${o}">${o}</button>`).join('')}
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>`).join('');
+  }
+
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function selected(id) {
+    const b = document.querySelector(`#${id} .ms-option.selected`);
+    return b ? b.dataset.value : '';
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso + 'T12:00:00');
+    return d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
   function generate() {
-    const day = val('rpt-day');
-    const sessions = getSelectedSessions();
-    const notes = val('rpt-notes');
-    const food = num('rev-food');
-    const bev = num('rev-bev');
-    const totalRev = food + bev;
-    const sessionStr = sessions.length ? sessions.join(' · ') : '';
-
-    const covers = num('rev-covers');
-
     const lines = [
-      `*${day} ${sessionStr}*`,
-      `_Bev: ${fmtMoney(bev)}_`,
+      '📋 *THE REPUBLIC | REPORT*',
+      '',
+      `> Date: ${fmtDate(val('rpt-date'))}`,
+      `> Managers: ${val('rpt-managers')}`,
+      `> Weather: ${val('rpt-weather')}`,
     ];
-    if (food) lines.push(`_Food: ${fmtMoney(food)} (Covers: ${covers || '—'})_`);
 
-    const floorNotes = floors.map(f => ({ label: f.label, text: document.getElementById('floor-' + f.id).value.trim() })).filter(f => f.text);
-    if (floorNotes.length) {
-      lines.push(``);
-      floorNotes.forEach((f, i) => {
-        if (i > 0) lines.push(`──────────`);
-        lines.push(`*${f.label}*`, f.text);
-      });
-    }
+    SECTIONS.forEach(s => {
+      const text = val('sec-' + s.id);
+      const answers = (s.selects || [])
+        .map(sel => ({ label: sel.label, value: selected(sel.id) }))
+        .filter(a => a.value);
+      if (!text && !answers.length) return;
+      lines.push('', s.title);
+      if (text) lines.push(text);
+      if (answers.length) {
+        if (text) lines.push('');
+        answers.forEach(a => lines.push(`${a.label} *${a.value}*`));
+      }
+    });
 
-    const extras = [
-      { id: 'sec-gaming', label: 'Gaming' },
-      { id: 'sec-djs', label: 'DJs' },
-      { id: 'sec-security', label: 'Security' },
-      { id: 'sec-staff', label: 'Staff' },
-    ].map(s => ({ label: s.label, text: document.getElementById(s.id).value.trim() })).filter(s => s.text);
-
-    if (extras.length) {
-      extras.forEach((s, i) => {
-        lines.push(`──────────`, `*${s.label}*`, s.text);
-      });
-    }
-
-    if (notes) {
-      lines.push(`──────────`, notes);
-    }
-
-    const out = lines.join('\n');
     const box = document.getElementById('output');
-    box.textContent = out;
+    box.textContent = lines.join('\n');
     box.classList.add('animate-in');
     setTimeout(() => box.classList.remove('animate-in'), 400);
 
@@ -546,12 +500,19 @@ function getSelectedSessions() {
     });
   }
 
+  function setDefaultDate() {
+    // Before 6am still counts as the previous night's report
+    const now = new Date();
+    if (now.getHours() < 6) now.setDate(now.getDate() - 1);
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('rpt-date').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
   function clearAll() {
-    ['rev-food', 'rev-bev', 'rev-covers'].forEach(id => document.getElementById(id).value = '');
-    floors.forEach(f => document.getElementById('floor-' + f.id).value = '');
-    ['sec-gaming', 'sec-djs', 'sec-security', 'sec-staff'].forEach(id => document.getElementById(id).value = '');
-    document.querySelectorAll('#rpt-session .ms-option').forEach(b => b.classList.remove('selected'));
-    document.getElementById('rpt-notes').value = '';
+    ['rpt-managers', 'rpt-weather'].forEach(id => document.getElementById(id).value = '');
+    SECTIONS.forEach(s => document.getElementById('sec-' + s.id).value = '');
+    document.querySelectorAll('.single-select .ms-option').forEach(b => b.classList.remove('selected'));
+    setDefaultDate();
     const box = document.getElementById('output');
     box.innerHTML = '<span class="output-placeholder">Your report will appear here — ready to copy into WhatsApp.</span>';
     document.getElementById('copy-btn').style.display = 'none';
@@ -559,24 +520,16 @@ function getSelectedSessions() {
   }
 
   // Init
-  const now = new Date();
-  if (now.getHours() < 6) now.setDate(now.getDate() - 1);
-  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  document.getElementById('rpt-day').value = days[now.getDay()];
+  buildForm();
+  setDefaultDate();
 
-  function updateHappyHour() {
-    const day = document.getElementById('rpt-day').value;
-    const btn = document.querySelector('.ms-option[data-value="Happy Hour"]');
-    const hide = day === 'Saturday' || day === 'Sunday';
-    btn.style.display = hide ? 'none' : '';
-    if (hide) btn.classList.remove('selected');
-  }
-
-  document.getElementById('rpt-day').addEventListener('change', updateHappyHour);
-  updateHappyHour();
-
-  document.querySelectorAll('#rpt-session .ms-option').forEach(btn => {
-    btn.addEventListener('click', () => btn.classList.toggle('selected'));
+  // Single-choice buttons: selecting one clears the others; clicking the selected one unselects it
+  document.querySelectorAll('.single-select .ms-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const wasSelected = btn.classList.contains('selected');
+      btn.parentElement.querySelectorAll('.ms-option').forEach(b => b.classList.remove('selected'));
+      if (!wasSelected) btn.classList.add('selected');
+    });
   });
 
   document.querySelectorAll('.card-toggle').forEach(toggle => {
@@ -584,4 +537,5 @@ function getSelectedSessions() {
   });
 </script>
 </body>
+
 </html>
