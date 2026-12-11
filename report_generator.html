@@ -353,6 +353,81 @@
     border-color: rgba(200,169,110,0.4);
     color: var(--accent);
   }
+
+  .settings-btn {
+    margin-left: auto;
+    align-self: center;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 16px;
+    line-height: 1;
+    padding: 6px 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .settings-btn:hover { color: var(--accent); border-color: rgba(200,169,110,0.4); }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 4rem 1rem;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  .overlay.open { display: flex; }
+
+  .settings-panel {
+    background: var(--surface);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .settings-panel h2 {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    padding: 6px 6px 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .chip button {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 4px;
+    cursor: pointer;
+  }
+  .chip button:hover { color: #d9786a; }
+
+  .add-row { display: flex; gap: 8px; margin-top: 8px; }
+  .add-row .btn-ghost { white-space: nowrap; }
+
+  .empty-hint { font-size: 13px; color: var(--text-dim); font-style: italic; }
 </style>
 </head>
 <body>
@@ -360,7 +435,33 @@
 <header>
   <h1>The Republic Hotel</h1>
   <span>Shift Report</span>
+  <button class="settings-btn" onclick="openSettings()" title="Settings">⚙</button>
 </header>
+
+<div class="overlay" id="settings-overlay">
+  <div class="settings-panel">
+    <h2>Settings</h2>
+    <div class="input-group">
+      <label>Managers</label>
+      <div class="chip-list" id="set-managers"></div>
+      <div class="add-row">
+        <input type="text" id="add-managers" placeholder="Add a manager" />
+        <button class="btn-ghost" onclick="addOption('managers')">Add</button>
+      </div>
+    </div>
+    <div class="input-group">
+      <label>Weather</label>
+      <div class="chip-list" id="set-weather"></div>
+      <div class="add-row">
+        <input type="text" id="add-weather" placeholder="Add a weather option" />
+        <button class="btn-ghost" onclick="addOption('weather')">Add</button>
+      </div>
+    </div>
+    <div class="btn-row" style="margin-top: 0;">
+      <button class="btn-primary" onclick="closeSettings()">Done</button>
+    </div>
+  </div>
+</div>
 
 <div class="page">
 
@@ -374,11 +475,11 @@
         </div>
         <div class="input-group">
           <label>Managers</label>
-          <input type="text" id="rpt-managers" placeholder="Who was on" />
+          <div class="multi-select" id="rpt-managers"></div>
         </div>
         <div class="input-group">
           <label>Weather</label>
-          <input type="text" id="rpt-weather" placeholder="e.g. 28° and sunny, storm from 8pm" />
+          <div class="multi-select" id="rpt-weather"></div>
         </div>
       </div>
     </div>
@@ -427,6 +528,73 @@
     { id: 'followup',    title: '📝 *Follow-up & Handover*',       hint: 'Outstanding tasks and anything requiring further attention.' },
   ];
 
+  // ── Settings: manager and weather options, saved in this browser ──
+  const SETTINGS_KEY = 'republic-report-settings';
+  const DEFAULT_SETTINGS = {
+    managers: [],
+    weather: ['Sunny', 'Hot', 'Mild', 'Cloudy', 'Windy', 'Rain', 'Storms', 'Cold'],
+  };
+
+  function loadSettings() {
+    try {
+      return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) };
+    } catch { return { ...DEFAULT_SETTINGS }; }
+  }
+  let settings = loadSettings();
+  function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function renderSettings() {
+    ['managers', 'weather'].forEach(key => {
+      const list = document.getElementById('set-' + key);
+      list.innerHTML = settings[key].length
+        ? settings[key].map((o, i) => `<span class="chip">${esc(o)}<button type="button" onclick="removeOption('${key}', ${i})" title="Remove">×</button></span>`).join('')
+        : '<span class="empty-hint">None yet</span>';
+    });
+  }
+
+  // Picker buttons on the main form; keeps whatever was already selected
+  function renderPickers() {
+    ['managers', 'weather'].forEach(key => {
+      const box = document.getElementById('rpt-' + key);
+      const keep = pickerValues('rpt-' + key);
+      box.innerHTML = settings[key].length
+        ? settings[key].map(o => `<button type="button" class="ms-option${keep.includes(o) ? ' selected' : ''}" data-value="${esc(o)}">${esc(o)}</button>`).join('')
+        : `<span class="empty-hint">Add ${key} options in ⚙ Settings</span>`;
+    });
+  }
+
+  function pickerValues(id) {
+    return [...document.querySelectorAll(`#${id} .ms-option.selected`)].map(b => b.dataset.value);
+  }
+
+  function addOption(key) {
+    const input = document.getElementById('add-' + key);
+    const v = input.value.trim();
+    if (v && !settings[key].includes(v)) {
+      settings[key].push(v);
+      saveSettings();
+      renderSettings();
+      renderPickers();
+    }
+    input.value = '';
+    input.focus();
+  }
+
+  function removeOption(key, i) {
+    settings[key].splice(i, 1);
+    saveSettings();
+    renderSettings();
+    renderPickers();
+  }
+
+  function openSettings() {
+    renderSettings();
+    document.getElementById('settings-overlay').classList.add('open');
+  }
+  function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
+
   // Card label = title without WhatsApp asterisks
   const plain = t => t.replace(/\*/g, '');
 
@@ -465,8 +633,8 @@
       '📋 *THE REPUBLIC | REPORT*',
       '',
       `> Date: ${fmtDate(val('rpt-date'))}`,
-      `> Managers: ${val('rpt-managers')}`,
-      `> Weather: ${val('rpt-weather')}`,
+      `> Managers: ${pickerValues('rpt-managers').join(', ')}`,
+      `> Weather: ${pickerValues('rpt-weather').join(', ')}`,
     ];
 
     SECTIONS.forEach(s => {
@@ -509,9 +677,8 @@
   }
 
   function clearAll() {
-    ['rpt-managers', 'rpt-weather'].forEach(id => document.getElementById(id).value = '');
     SECTIONS.forEach(s => document.getElementById('sec-' + s.id).value = '');
-    document.querySelectorAll('.single-select .ms-option').forEach(b => b.classList.remove('selected'));
+    document.querySelectorAll('.ms-option.selected').forEach(b => b.classList.remove('selected'));
     setDefaultDate();
     const box = document.getElementById('output');
     box.innerHTML = '<span class="output-placeholder">Your report will appear here — ready to copy into WhatsApp.</span>';
@@ -521,7 +688,27 @@
 
   // Init
   buildForm();
+  renderPickers();
   setDefaultDate();
+
+  // Manager/weather buttons are re-rendered, so listen on the container (multi-select)
+  ['rpt-managers', 'rpt-weather'].forEach(id => {
+    document.getElementById(id).addEventListener('click', e => {
+      const b = e.target.closest('.ms-option');
+      if (b) b.classList.toggle('selected');
+    });
+  });
+
+  // Settings: Enter adds, Escape or clicking outside closes
+  ['managers', 'weather'].forEach(key => {
+    document.getElementById('add-' + key).addEventListener('keydown', e => {
+      if (e.key === 'Enter') addOption(key);
+    });
+  });
+  document.getElementById('settings-overlay').addEventListener('click', e => {
+    if (e.target.id === 'settings-overlay') closeSettings();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
   // Single-choice buttons: selecting one clears the others; clicking the selected one unselects it
   document.querySelectorAll('.single-select .ms-option').forEach(btn => {
