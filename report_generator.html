@@ -354,9 +354,14 @@
     color: var(--accent);
   }
 
-  .settings-btn {
+  .header-actions {
     margin-left: auto;
     align-self: center;
+    display: flex;
+    gap: 8px;
+  }
+
+  .settings-btn {
     background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -368,6 +373,24 @@
     transition: all 0.15s;
   }
   .settings-btn:hover { color: var(--accent); border-color: rgba(200,169,110,0.4); }
+  .settings-btn.text-btn { font-family: var(--font-sans); font-size: 13px; padding: 6px 12px; }
+  .settings-btn.text-btn:hover { color: #d9786a; border-color: rgba(217,120,106,0.4); }
+
+  .confirm-panel { max-width: 360px; gap: 1rem; }
+  .confirm-panel p { font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+  .btn-danger {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 20px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: #d9786a;
+    color: #2a0f0b;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .btn-danger:hover { opacity: 0.88; }
 
   .overlay {
     position: fixed;
@@ -478,8 +501,22 @@
 <header>
   <h1>The Republic Hotel</h1>
   <span>Shift Report</span>
-  <button class="settings-btn" onclick="openSettings()" title="Settings">⚙</button>
+  <div class="header-actions">
+    <button class="settings-btn text-btn" onclick="openConfirmClear()">Clear</button>
+    <button class="settings-btn" onclick="openSettings()" title="Settings">⚙</button>
+  </div>
 </header>
+
+<div class="overlay" id="confirm-overlay">
+  <div class="settings-panel confirm-panel">
+    <h2>Clear report?</h2>
+    <p>This wipes everything you've entered on this report. Your manager and weather options are kept.</p>
+    <div class="btn-row" style="margin-top: 0;">
+      <button class="btn-danger" onclick="closeConfirmClear(); clearAll();">Clear report</button>
+      <button class="btn-ghost" onclick="closeConfirmClear()">Cancel</button>
+    </div>
+  </div>
+</div>
 
 <div class="overlay" id="settings-overlay">
   <div class="settings-panel">
@@ -534,7 +571,6 @@
 
   <div class="btn-row">
     <button class="btn-primary" onclick="generate()">Generate report</button>
-    <button class="btn-ghost" onclick="clearAll()">Clear</button>
   </div>
 
   <hr class="divider" />
@@ -3028,6 +3064,9 @@ var qrcode = function() {
     document.getElementById('rpt-date').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
 
+  function openConfirmClear() { document.getElementById('confirm-overlay').classList.add('open'); }
+  function closeConfirmClear() { document.getElementById('confirm-overlay').classList.remove('open'); }
+
   function clearAll() {
     SECTIONS.forEach(s => document.getElementById('sec-' + s.id).value = '');
     document.querySelectorAll('.ms-option.selected').forEach(b => b.classList.remove('selected'));
@@ -3219,7 +3258,12 @@ var qrcode = function() {
   document.getElementById('settings-overlay').addEventListener('click', e => {
     if (e.target.id === 'settings-overlay') closeSettings();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+  document.getElementById('confirm-overlay').addEventListener('click', e => {
+    if (e.target.id === 'confirm-overlay') closeConfirmClear();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeSettings(); closeConfirmClear(); }
+  });
 
   receiveFromLink();
   // A scan can land in a tab that already has this page open (only the # part changes)
