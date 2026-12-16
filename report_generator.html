@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The Republic — Report</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext x='50' y='.9em' font-size='85' text-anchor='middle'%3E%F0%9F%93%8B%3C/text%3E%3C/svg%3E" />
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -3235,6 +3236,27 @@ var qrcode = function() {
       showBanner("Couldn't read that QR code. Try scanning it again, or use Copy on the PC.", true);
     }
   }
+
+  // Home-screen / PNG icon drawn from the 📋 emoji (SVG tab icon is in <head>)
+  (function addPngIcons() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 180;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0f0f0e';               // page background colour
+    ctx.fillRect(0, 0, 180, 180);
+    ctx.font = '120px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('📋', 90, 98);
+    const png = c.toDataURL('image/png');
+    [['apple-touch-icon', ''], ['icon', '180x180']].forEach(([rel, sizes]) => {
+      const link = document.createElement('link');
+      link.rel = rel;
+      if (sizes) { link.sizes = sizes; link.type = 'image/png'; }
+      link.href = png;
+      document.head.appendChild(link);
+    });
+  })();
 
   // Init
   buildForm();
